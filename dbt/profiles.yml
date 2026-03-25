@@ -1,0 +1,13 @@
+weather_analytics:
+  target: dev
+  outputs:
+    dev:
+      type: postgres
+      host: db  # Docker service name
+      user: postgres
+      password: db_password
+      port: 5432
+      dbname: weather_data_db
+      schema: weather_data
+      threads: 4
+      keepalives_idle: 0

@@ -1,0 +1,46 @@
+version: 2
+
+sources:
+  - name: weather_data
+    description: Raw weather data from API
+    tables:
+      - name: weather
+        description: Weather observations table
+        columns:
+          - name: id
+            description: Primary key
+            tests:
+              - unique
+              - not_null
+          - name: city
+            description: City name
+          - name: temperature
+            description: Temperature in Celsius
+          - name: weather_descriptions
+            description: Weather condition description
+          - name: wind_speed
+            description: Wind speed in km/h
+          - name: time
+            description: Weather observation time
+          - name: inserted_at
+            description: Record insertion timestamp
+          - name: utc_offset
+            description: UTC offset for the location
+
+models:
+  - name: stg_weather_data
+    description: Staged weather data with calculated fields
+    columns:
+      - name: id
+        description: Primary key
+        tests:
+          - unique
+          - not_null
+      - name: temperature_category
+        description: Temperature categorization (Freezing, Cold, Moderate, Hot)
+      - name: wind_category
+        description: Wind speed categorization (Light, Moderate, Strong)
+      - name: weather_date
+        description: Date of weather observation
+      - name: weather_hour
+        description: Hour of weather observation

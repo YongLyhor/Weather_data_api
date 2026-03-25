@@ -1,0 +1,111 @@
+services:
+  db: 
+    container_name: postgres_container
+    image: postgres:14.22
+    ports:
+      - "5000:5432"
+    environment:
+      POSTGRES_DB: weather_data_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: db_password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/airflow_init.sql:/docker-entrypoint-initdb.d/airflow_init.sql
+    networks:
+      - my_network
+
+  airflow-webserver:
+    container_name: airflow_webserver
+    image: apache/airflow:2.8.1
+    ports: 
+      - "8080:8080"
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://postgres:db_password@db:5432/airflow_db
+      AIRFLOW__CORE__FERNET_KEY: '8bderNuqB1_Vfxb5TL4_XW-wjyobs2mHvcfIrktxKAA='
+      AIRFLOW__WEBSERVER__SECRET_KEY: 'super-secret-key-for-airflow-webserver-2026'
+      _AIRFLOW_WWW_USER_CREATE: 'true'
+      _AIRFLOW_WWW_USER_USERNAME: admin
+      _AIRFLOW_WWW_USER_PASSWORD: admin
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags
+    depends_on:
+      - db
+    networks:
+      - my_network
+    command: bash -c "airflow db init && airflow users create --username admin --password admin --firstname Admin --lastname User --role Admin --email admin@example.com && airflow webserver"
+
+  airflow-scheduler:
+    container_name: airflow_scheduler
+    image: apache/airflow:2.8.1
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://postgres:db_password@db:5432/airflow_db
+      AIRFLOW__CORE__FERNET_KEY: '8bderNuqB1_Vfxb5TL4_XW-wjyobs2mHvcfIrktxKAA='
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags
+    depends_on:
+      - db
+      - airflow-webserver
+    networks:
+      - my_network
+    restart: on-failure
+    command: bash -c "sleep 60 && airflow scheduler"
+
+  # Setting up dbt using Docker Compose
+  dbt:
+    container_name: dbt_container
+    image: ghcr.io/dbt-labs/dbt-postgres:1.9.latest
+    volumes:
+      - ./dbt:/usr/app/dbt
+    working_dir: /usr/app/dbt
+    environment:
+      DBT_PROFILES_DIR: /usr/app/dbt
+    depends_on:
+      - db
+    networks:
+      - my_network
+    entrypoint: ["/bin/sh", "-c", "while true; do sleep 3600; done"]  # Keep container running
+
+  # Setting up Superset using Docker Compose  
+  superset:
+    container_name: superset_container
+    image: apache/superset:latest
+    ports:
+      - "8088:8088"
+    environment:
+      SUPERSET_SECRET_KEY: 'super-secret-superset-key-2026'
+      SUPERSET_CONFIG_PATH: /app/pythonpath/superset_config.py
+    volumes:
+      - ./superset/superset_config.py:/app/pythonpath/superset_config.py
+    depends_on:
+      - db
+    networks:
+      - my_network
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    command: bash -c "pip install psycopg2-binary --target /app/.venv/lib/python3.10/site-packages && superset fab create-admin --username admin --firstname Admin --lastname User --email admin@superset.com --password admin && superset db upgrade && superset init && superset run --host 0.0.0.0 --port 8088 --with-threads --reload"
+
+  # Streamlit for interactive weather data visualization
+  streamlit:
+    container_name: streamlit_container
+    image: python:3.11-slim
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./streamlit:/app
+    working_dir: /app
+    environment:
+      PYTHONPATH: /app
+    depends_on:
+      - db
+    networks:
+      - my_network
+    command: bash -c "pip install streamlit pandas psycopg2-binary plotly seaborn matplotlib numpy && streamlit run weather_dashboard.py --server.address=0.0.0.0 --server.port=8501"
+
+volumes:
+  postgres_data:
+
+networks:
+  my_network:
+    driver: bridge
